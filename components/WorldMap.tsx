@@ -238,8 +238,8 @@ export default function WorldMap({
                       x={0}
                       y={pillH * 0.68}
                       textAnchor="middle"
-                      fontSize={(isSelected || isHovered ? 9.5 : 8.5) * pinScale}
-                      fill={isSelected ? '#ffffff' : 'var(--ink)'}
+                      fontSize={(isSelected || isHovered ? 10 : 8.8) * pinScale}
+                      fill={isSelected ? '#ffffff' : 'var(--pill-ink)'}
                       className="sp-pill-text"
                     >
                       {pillText}

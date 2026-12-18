@@ -379,7 +379,7 @@ export default function AtlasApp() {
 
       {/* Floating Top Bar */}
       <header className="float-top">
-        <div className="float-group">
+        <div className="float-group top-primary">
           <div className="brand-capsule">
             <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden>
               <circle cx="10" cy="10" r="8" />
@@ -390,7 +390,7 @@ export default function AtlasApp() {
           </div>
 
           {/* Primary Mode Switcher: Living vs Tourism */}
-          <div className="mode-capsule" role="tablist" aria-label={en ? 'Mode' : 'Режим'}>
+          <div className="mode-capsule desktop-mode-capsule" role="tablist" aria-label={en ? 'Mode' : 'Режим'}>
             <button
               type="button"
               role="tab"
@@ -452,7 +452,7 @@ export default function AtlasApp() {
           </button>
         </div>
 
-        <div className="float-group">
+        <div className="float-group top-secondary">
           <label className="capsule-btn origin-capsule">
             <MapPin size={14} />
             <span className="hide-md">{en ? 'From:' : 'Из:'}</span>
@@ -491,6 +491,54 @@ export default function AtlasApp() {
             <Share2 size={14} />
             <span>{en ? 'Stories' : 'В Stories'}</span>
           </button>
+        </div>
+
+        {/* Dedicated Mobile Full-Width Mode & Region Row */}
+        <div className="mobile-subbar">
+          <div className="mobile-mode-tabs" role="tablist" aria-label={en ? 'Mode' : 'Режим'}>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={!isTourism}
+              className={!isTourism ? 'active' : ''}
+              onClick={() => setAppMode('living')}
+            >
+              <Briefcase size={14} />
+              <span>{en ? 'Living' : 'Жить'}</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={isTourism}
+              className={isTourism ? 'active' : ''}
+              onClick={() => setAppMode('tourism')}
+            >
+              <Luggage size={14} />
+              <span>{en ? 'Tourism' : 'Туризм'}</span>
+            </button>
+          </div>
+          <div className="mobile-region-row">
+            {(
+              [
+                ['world', 'Мир~World'],
+                ['europe', 'Европа~Europe'],
+                ['asia', 'Азия~Asia'],
+                ['americas', 'Америка~Americas'],
+              ] as const
+            ).map(([f, lbl]) => (
+              <button
+                key={f}
+                type="button"
+                className={focus === f ? 'active' : ''}
+                onClick={() => setFocus(f)}
+              >
+                {lbl.split('~')[+en]}
+              </button>
+            ))}
+            <button type="button" className="mob-rand" onClick={pickRandom} aria-label="Random city">
+              <Shuffle size={13} />
+            </button>
+          </div>
         </div>
       </header>
 
@@ -590,9 +638,14 @@ export default function AtlasApp() {
         <div className="drawer-cols mono">
           <span>{en ? 'CITY' : 'ГОРОД'}</span>
           <span className="align-r">
-            {isTourism ? (en ? `TRIP (${tripDays}D)` : `ПОЕЗДКА`) : en ? 'COSTS / MO' : 'ТРАТЫ / МЕС'}
+            {isTourism
+              ? en
+                ? 'LEFT / TRIP'
+                : 'ОСТАТОК / ПОЕЗДКА'
+              : en
+                ? 'LEFT / COSTS'
+                : 'ОСТАТОК / ТРАТЫ'}
           </span>
-          <span className="align-r">{en ? 'LEFT (+/−)' : 'ОСТАТОК (+/−)'}</span>
         </div>
 
         <div className="drawer-list">
@@ -613,6 +666,9 @@ export default function AtlasApp() {
                 onClick={() => {
                   setSelectedId(ev.city.id)
                   setShowList(false)
+                  if (window.innerWidth <= 1020) {
+                    document.querySelector('.city-sheet')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+                  }
                 }}
               >
                 <div className="cr-city">
@@ -622,9 +678,13 @@ export default function AtlasApp() {
                     <small>{subtitle}</small>
                   </div>
                 </div>
-                <div className="cr-total mono">{formatMoney(ev.totalUsd, currency, rates)}</div>
-                <div className="cr-surplus mono" style={{ color: TIER_COLOR[ev.tier] }}>
-                  {formatMoney(ev.surplusUsd, currency, rates, true)}
+                <div className="cr-nums mono">
+                  <span className="cr-surplus" style={{ color: TIER_COLOR[ev.tier] }}>
+                    {formatMoney(ev.surplusUsd, currency, rates, true)}
+                  </span>
+                  <span className="cr-total">
+                    {formatMoney(ev.totalUsd, currency, rates)}
+                  </span>
                 </div>
               </button>
             )
