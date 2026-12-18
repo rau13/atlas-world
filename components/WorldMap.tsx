@@ -1,13 +1,16 @@
 'use client'
 
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { geoCircle, geoGraticule10, geoNaturalEarth1, geoPath } from 'd3-geo'
 import { feature } from 'topojson-client'
 import type { GeometryCollection, Topology } from 'topojson-specification'
 import worldAtlas from 'world-atlas/countries-110m.json'
+import { Minus, Plus, RotateCcw } from 'lucide-react'
 import type { City } from '../data/cities'
 import type { CurrencyCode, RatesMap, Tier } from '../lib/finance'
 import { formatMoney, nightCenter } from '../lib/finance'
+
+export type MapFocus = 'world' | 'europe' | 'asia' | 'americas'
 
 export interface MapPoint {
   city: City
@@ -16,13 +19,13 @@ export interface MapPoint {
   tier: Tier
 }
 
-export type MapFocus = 'world' | 'europe' | 'asia' | 'americas'
+type Box = [number, number, number, number]
 
-const VIEWBOX_BY_FOCUS: Record<MapFocus, string> = {
-  world: '10 24 940 436',
-  europe: '388 48 242 166',
-  asia: '555 72 345 250',
-  americas: '62 58 352 348',
+const BASE_BOX: Record<MapFocus, Box> = {
+  world: [10, 24, 940, 436],
+  europe: [388, 48, 242, 166],
+  asia: [555, 72, 345, 250],
+  americas: [62, 58, 352, 348],
 }
 
 /** Crisp Apple/Flighty semantic status colors */
@@ -33,7 +36,6 @@ export const TIER_COLOR: Record<Tier, string> = {
   deficit: '#DC2626',
 }
 
-/** Non-overlapping global anchor cities that show compact pills at world zoom */
 const WORLD_ANCHORS = new Set([
   'almaty',
   'tokyo',
@@ -86,6 +88,24 @@ export default function WorldMap({
   onSelect,
 }: WorldMapProps) {
   const [hoveredId, setHoveredId] = useState<string | null>(null)
+  const [zoom, setZoom] = useState(1)
+  const [pan, setPan] = useState<{ x: number; y: number }>({ x: 0, y: 0 })
+  const svgRef = useRef<SVGSVGElement | null>(null)
+  const dragRef = useRef<{
+    active: boolean
+    moved: boolean
+    startX: number
+    startY: number
+    origPanX: number
+    origPanY: number
+  }>({ active: false, moved: false, startX: 0, startY: 0, origPanX: 0, origPanY: 0 })
+  const pinchRef = useRef<{ dist: number; startZoom: number } | null>(null)
+
+  // Reset user pan/zoom when switching region preset
+  useEffect(() => {
+    setZoom(1)
+    setPan({ x: 0, y: 0 })
+  }, [focus])
 
   const { countries, graticulePath, projection, pathGen } = useMemo(() => {
     const proj = geoNaturalEarth1().scale(182).translate([476, 266])
@@ -124,7 +144,87 @@ export default function WorldMap({
     )
   }, [homeEval, selectedEval, pathGen])
 
-  const pinScale = focus === 'world' ? 1 : focus === 'europe' ? 0.44 : 0.62
+  const [bx, by, bw, bh] = BASE_BOX[focus]
+  const vw = bw / zoom
+  const vh = bh / zoom
+  const maxPanX = (bw - vw) / 2 + bw * 0.15
+  const maxPanY = (bh - vh) / 2 + bh * 0.15
+  const clampedPanX = Math.max(-maxPanX, Math.min(maxPanX, pan.x))
+  const clampedPanY = Math.max(-maxPanY, Math.min(maxPanY, pan.y))
+  const vx = bx + (bw - vw) / 2 - clampedPanX
+  const vy = by + (bh - vh) / 2 - clampedPanY
+  const viewBoxStr = `${vx.toFixed(1)} ${vy.toFixed(1)} ${vw.toFixed(1)} ${vh.toFixed(1)}`
+
+  const basePinScale = focus === 'world' ? 1 : focus === 'europe' ? 0.44 : 0.62
+  const pinScale = basePinScale / Math.pow(zoom, 0.72)
+
+  function adjustZoom(factor: number) {
+    setZoom((z) => {
+      const next = Math.max(1, Math.min(5, Number((z * factor).toFixed(2))))
+      if (next === 1) setPan({ x: 0, y: 0 })
+      return next
+    })
+  }
+
+  function resetView() {
+    setZoom(1)
+    setPan({ x: 0, y: 0 })
+  }
+
+  function handlePointerDown(e: React.PointerEvent<SVGSVGElement>) {
+    if (e.pointerType === 'touch' && zoom <= 1.05) return
+    dragRef.current = {
+      active: true,
+      moved: false,
+      startX: e.clientX,
+      startY: e.clientY,
+      origPanX: clampedPanX,
+      origPanY: clampedPanY,
+    }
+  }
+
+  function handlePointerMove(e: React.PointerEvent<SVGSVGElement>) {
+    if (!dragRef.current.active || !svgRef.current) return
+    const rect = svgRef.current.getBoundingClientRect()
+    if (!rect.width || !rect.height) return
+    const dxPx = e.clientX - dragRef.current.startX
+    const dyPx = e.clientY - dragRef.current.startY
+    if (Math.hypot(dxPx, dyPx) > 5) dragRef.current.moved = true
+    const scaleX = vw / rect.width
+    const scaleY = vh / rect.height
+    setPan({
+      x: dragRef.current.origPanX + dxPx * scaleX,
+      y: dragRef.current.origPanY + dyPx * scaleY,
+    })
+  }
+
+  function handlePointerUp() {
+    dragRef.current.active = false
+  }
+
+  function handleTouchStart(e: React.TouchEvent<SVGSVGElement>) {
+    if (e.touches.length === 2) {
+      const dx = e.touches[0].clientX - e.touches[1].clientX
+      const dy = e.touches[0].clientY - e.touches[1].clientY
+      pinchRef.current = { dist: Math.hypot(dx, dy), startZoom: zoom }
+    }
+  }
+
+  function handleTouchMove(e: React.TouchEvent<SVGSVGElement>) {
+    if (e.touches.length === 2 && pinchRef.current) {
+      const dx = e.touches[0].clientX - e.touches[1].clientX
+      const dy = e.touches[0].clientY - e.touches[1].clientY
+      const curDist = Math.hypot(dx, dy)
+      if (pinchRef.current.dist > 10) {
+        const next = Math.max(1, Math.min(5, pinchRef.current.startZoom * (curDist / pinchRef.current.dist)))
+        setZoom(next)
+      }
+    }
+  }
+
+  function handleTouchEnd() {
+    pinchRef.current = null
+  }
 
   const sortedPins = useMemo(() => {
     const rank = (id: string) =>
@@ -133,13 +233,21 @@ export default function WorldMap({
   }, [evaluations, selectedId, homeId, hoveredId])
 
   return (
-    <div className="spatial-map">
+    <div className={`spatial-map ${zoom > 1.05 ? 'is-zoomed' : ''}`}>
       <svg
+        ref={svgRef}
         className="spatial-svg"
-        viewBox={VIEWBOX_BY_FOCUS[focus]}
+        viewBox={viewBoxStr}
         preserveAspectRatio="xMidYMid meet"
         role="img"
         aria-label={en ? 'Interactive world purchasing power map' : 'Интерактивная карта уровня жизни по миру'}
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={handlePointerUp}
+        onPointerCancel={handlePointerUp}
+        onTouchStart={handleTouchStart}
+        onTouchMove={handleTouchMove}
+        onTouchEnd={handleTouchEnd}
       >
         <path d={graticulePath} className="sp-graticule" />
 
@@ -176,12 +284,17 @@ export default function WorldMap({
             const cityName = en ? ev.city.en : ev.city.ru
             const showPill =
               isVisible &&
-              (isSelected || isHovered || (focus === 'world' && WORLD_ANCHORS.has(ev.city.id)))
-            const pillText = isSelected || isHovered
-              ? `${cityName}  ${compactSurplus(ev.surplusUsd, currency, rates)}`
-              : cityName
-            const pillW = (pillText.length * 5.8 + 18) * pinScale
-            const pillH = (isSelected || isHovered ? 20 : 16.5) * pinScale
+              (isSelected ||
+                isHovered ||
+                zoom >= 2.2 ||
+                focus !== 'world' ||
+                WORLD_ANCHORS.has(ev.city.id))
+            const pillText =
+              isSelected || isHovered
+                ? `${cityName}  ${compactSurplus(ev.surplusUsd, currency, rates)}`
+                : cityName
+            const pillW = (pillText.length * 5.9 + 18) * pinScale
+            const pillH = (isSelected || isHovered ? 21 : 17) * pinScale
 
             return (
               <g
@@ -191,7 +304,10 @@ export default function WorldMap({
                 role="button"
                 tabIndex={0}
                 aria-label={`${cityName} ${formatMoney(ev.surplusUsd, currency, rates, true)}`}
-                onClick={() => onSelect(ev.city.id)}
+                onClick={() => {
+                  if (dragRef.current.moved) return
+                  onSelect(ev.city.id)
+                }}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' || e.key === ' ') {
                     e.preventDefault()
@@ -202,12 +318,15 @@ export default function WorldMap({
                 onMouseLeave={() => setHoveredId((prev) => (prev === ev.city.id ? null : prev))}
                 style={{ cursor: 'pointer' }}
               >
+                {/* Generous invisible touch target for effortless finger tapping */}
+                <circle r={17 * pinScale} fill="transparent" />
+
                 {isSelected && (
-                  <circle r={13 * pinScale} fill={color} opacity={0.22} className="sp-pulse" />
+                  <circle r={14 * pinScale} fill={color} opacity={0.22} className="sp-pulse" />
                 )}
                 {isHome && !isSelected && (
                   <circle
-                    r={8 * pinScale}
+                    r={9 * pinScale}
                     fill="none"
                     stroke="var(--ink)"
                     strokeWidth={1.3 * pinScale}
@@ -215,10 +334,10 @@ export default function WorldMap({
                   />
                 )}
                 <circle
-                  r={(isSelected ? 5.8 : isHovered ? 5.2 : 4.1) * pinScale}
+                  r={(isSelected ? 6.4 : isHovered ? 5.6 : 4.8) * pinScale}
                   fill={color}
                   stroke="var(--pin-ring)"
-                  strokeWidth={1.7 * pinScale}
+                  strokeWidth={1.8 * pinScale}
                 />
 
                 {showPill && (
@@ -251,6 +370,21 @@ export default function WorldMap({
           })}
         </g>
       </svg>
+
+      {/* Tactile Map Zoom Controls (+ / − / Reset) */}
+      <div className="map-zoom-controls" aria-label="Map zoom">
+        <button type="button" aria-label="Zoom in" onClick={() => adjustZoom(1.55)}>
+          <Plus size={16} />
+        </button>
+        <button type="button" aria-label="Zoom out" disabled={zoom <= 1} onClick={() => adjustZoom(1 / 1.55)}>
+          <Minus size={16} />
+        </button>
+        {(zoom > 1 || pan.x !== 0 || pan.y !== 0) && (
+          <button type="button" aria-label="Reset map" onClick={resetView}>
+            <RotateCcw size={14} />
+          </button>
+        )}
+      </div>
 
       {hoveredEval && hoveredEval.city.id !== selectedId && (
         <div className="sp-hover-bar" aria-hidden>

@@ -377,6 +377,26 @@ export default function AtlasApp() {
         />
       </div>
 
+      {/* Mobile One-Thumb Quick City Strip right below the map */}
+      <div className="mobile-city-strip" aria-label={en ? 'Quick city picker' : 'Быстрый выбор города'}>
+        {['tokyo', 'lisbon', 'dubai', 'bali', 'istanbul', 'bangkok', 'tbilisi', 'paris', 'london', 'new-york', 'rio', 'zurich', 'seoul', 'almaty'].map((cid) => {
+          const ev = activeEvaluations.find((e) => e.city.id === cid)
+          if (!ev) return null
+          const active = ev.city.id === selectedId
+          return (
+            <button
+              key={cid}
+              type="button"
+              className={active ? 'quick-city active' : 'quick-city'}
+              onClick={() => setSelectedId(cid)}
+            >
+              <i className="dot" style={{ background: TIER_COLOR[ev.tier] }} />
+              <span>{en ? ev.city.en : ev.city.ru}</span>
+            </button>
+          )
+        })}
+      </div>
+
       {/* Floating Top Bar */}
       <header className="float-top">
         <div className="float-group top-primary">
