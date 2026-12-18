@@ -24,10 +24,10 @@
 
 [data-theme='dark'] {
   --ocean: #080d16;
-  --land: #162032;
-  --land-stroke: #0b111d;
-  --graticule: rgba(148, 163, 184, 0.06);
-  --night: rgba(0, 0, 0, 0.38);
+  --land: #22304a;
+  --land-stroke: #324464;
+  --graticule: rgba(148, 163, 184, 0.08);
+  --night: rgba(0, 0, 0, 0.24);
   --ink: #f8fafc;
   --muted: #94a3b8;
   --chrome: rgba(15, 23, 42, 0.86);
@@ -119,13 +119,29 @@ button {
   background: var(--ocean);
 }
 
-.spatial-map.is-zoomed .spatial-svg {
+.spatial-map.is-pannable .spatial-svg {
   touch-action: none;
   cursor: grab;
 }
 
-.spatial-map.is-zoomed .spatial-svg:active {
+.spatial-map.is-pannable .spatial-svg:active {
   cursor: grabbing;
+}
+
+.map-drag-hint {
+  position: absolute;
+  left: 12px;
+  bottom: 12px;
+  z-index: 14;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: var(--chrome);
+  backdrop-filter: blur(12px);
+  border: 1px solid var(--line);
+  font-size: 11px;
+  font-weight: 550;
+  color: var(--muted);
+  pointer-events: none;
 }
 
 .map-zoom-controls {

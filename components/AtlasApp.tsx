@@ -95,7 +95,10 @@ export default function AtlasApp() {
     const timer = setInterval(() => setNow(new Date()), 30000)
 
     try {
-      if (localStorage.getItem('atlasTheme') === 'dark') setDark(true)
+      const savedTheme = localStorage.getItem('atlasTheme')
+      if (savedTheme === 'dark' || (!savedTheme && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+        setDark(true)
+      }
       if (localStorage.getItem('atlasLang') === 'en') setEn(true)
 
       const sp = new URLSearchParams(window.location.search)
